@@ -1,0 +1,1365 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Drop Merge Game Deluxe</title>
+    <style>
+        /* --- General Layout --- */
+        body { margin: 0; display: flex; justify-content: center; align-items: flex-start; min-height: 10vh; background-color: #f0f0f0; padding-top: 20px; font-family: sans-serif; }
+        #game-area { display: flex; flex-direction: column; align-items: center; } /* New container for input + canvas */
+        #game-container { display: flex; flex-direction: row; margin-top: 10px; }
+        canvas { border: 1px solid #ccc; box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1); background-color: #fff; }
+        #sidebar { text-align: center; margin-left: 20px; display: flex; flex-direction: column; align-items: center; width: 140px; }
+
+        /* --- Input Box Styling --- */
+        #input-box-container {
+            width: 300px;
+            padding: 8px;
+            background-color: #333;
+            border-radius: 5px 5px 0 0;
+            display: flex;
+            align-items: center;
+            box-shadow: 0 2px 5px rgba(0, 0, 0, 0.2);
+        }
+        #commandInput {
+            flex-grow: 1;
+            padding: 10px;
+            font-size: 1.1em;
+            border: 2px solid #5cb85c;
+            border-radius: 4px;
+            outline: none;
+            background-color: #222;
+            color: #fff;
+            font-family: monospace;
+            caret-color: #fff; /* White cursor */
+        }
+
+        /* --- Score and Economy --- */
+        #score-panel { 
+            font-size: 1.2em; 
+            font-weight: bold; 
+            color: #333; 
+            margin-bottom: 20px; 
+            padding: 10px; 
+            background: #fff; 
+            border-radius: 8px; 
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
+            width: 100%;
+            box-sizing: border-box;
+        }
+        #score-panel div { margin: 5px 0; }
+        
+        /* Coin Bank Specific Styling */
+        #coin-bank { 
+            color: #b8860b; 
+            font-size: 1.5em; 
+            margin-top: 10px;
+            padding: 5px;
+            border: 2px solid gold;
+            border-radius: 5px;
+        }
+
+        /* --- Buttons and Controls --- */
+        .game-button {
+            padding: 10px 15px;
+            font-size: 1em;
+            font-weight: bold;
+            color: white;
+            background-color: #007bff;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            transition: background-color 0.2s;
+            margin: 5px 0;
+            width: 100%;
+            box-sizing: border-box;
+        }
+        .game-button:hover { background-color: #0056b3; }
+        .red-button { background-color: #dc3545; }
+        .red-button:hover { background-color: #a71d2a; }
+        .green-button { background-color: #28a745; }
+        .green-button:hover { background-color: #1e7e34; }
+        .yellow-button { background-color: #ffc107; color: #333; }
+        .yellow-button:hover { background-color: #d39e00; }
+
+        /* --- Modal (Warning/Instructions/Size) --- */
+        .modal {
+            display: none; position: fixed; z-index: 10; left: 0; top: 0; width: 100%; height: 100%; overflow: auto; background-color: rgba(0,0,0,0.4); 
+        }
+        .modal-content {
+            background-color: #fefefe; margin: 15% auto; padding: 20px; border: 1px solid #888; width: 80%; max-width: 450px; text-align: center; border-radius: 10px;
+        }
+        .close-button { color: #aaa; float: right; font-size: 28px; font-weight: bold; }
+        .close-button:hover, .close-button:focus { color: #000; text-decoration: none; cursor: pointer; }
+        #size-buttons button { margin: 5px; padding: 10px; }
+
+        /* --- Game State Containers (Menu/Game/Wheel) --- */
+        #main-menu, #how-to-play, #spin-wheel-container, #rewardModal {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(255, 255, 255, 0.95);
+            padding: 30px;
+            border-radius: 15px;
+            box-shadow: 0 8px 16px rgba(0, 0, 0, 0.2);
+            text-align: center;
+            z-index: 5;
+            min-width: 300px;
+        }
+        
+        #rewardModal .modal-content { 
+            margin: 0;
+            padding: 0;
+            border: none;
+            max-width: 380px; 
+            background: none;
+        }
+
+        #main-menu h1, #how-to-play h1 { color: #333; margin-bottom: 20px; }
+        #main-menu-buttons { display: flex; flex-direction: column; gap: 10px; }
+        #how-to-play p { text-align: left; margin-bottom: 15px; font-size: 0.95em; line-height: 1.4; }
+
+        /* --- Spin Wheel Specific Styling (Crucial for rotation) --- */
+        #wheel-canvas { 
+            margin: 20px 0; 
+            border: none; 
+            transition: transform 0s; /* Start with no transition */
+            transform-origin: center;
+        }
+        #spin-button { margin-top: 15px; padding: 15px 30px; font-size: 1.5em; }
+        #wheel-message { margin-top: 20px; font-size: 1.2em; font-weight: bold; min-height: 30px; }
+        #wheel-back-button { margin-top: 20px; }
+        
+        /* The pointer will be static relative to the screen, not the canvas */
+        #wheel-pointer {
+            position: absolute;
+            top: -5px; /* Adjust based on canvas position */
+            left: 50%;
+            transform: translateX(-50%);
+            width: 0;
+            height: 0;
+            border-left: 10px solid transparent;
+            border-right: 10px solid transparent;
+            border-top: 20px solid #333; /* Upward pointing triangle */
+            z-index: 10;
+        }
+
+        /* --- Reward Modal specific --- */
+        #multiplier-canvas {
+            border: 2px solid #ccc;
+            border-radius: 50%;
+            transition: transform 0s; 
+            transform-origin: center;
+            box-shadow: 0 0 10px rgba(0, 0, 0, 0.1);
+        }
+        #multiplier-spin-area {
+            position: relative;
+            width: 250px;
+            height: 250px;
+            margin: 10px auto;
+        }
+        #multiplier-pointer {
+            position: absolute;
+            top: -5px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 0;
+            height: 0;
+            border-left: 8px solid transparent;
+            border-right: 8px solid transparent;
+            border-top: 15px solid #dc3545; /* Red pointer for high reward */
+            z-index: 10;
+        }
+        #reward-title {
+            color: #28a745;
+            font-size: 2.2em;
+            margin-bottom: 10px;
+            animation: pulse 1s infinite alternate;
+        }
+        @keyframes pulse {
+            from { transform: scale(1); }
+            to { transform: scale(1.05); }
+        }
+        #reward-details {
+            font-size: 1.2em;
+            margin-bottom: 15px;
+        }
+        #multiplier-spin-button {
+            padding: 12px 25px;
+            font-size: 1.3em;
+            width: 80%;
+        }
+        #multiplier-result {
+            margin-top: 15px;
+            font-size: 1.5em;
+            font-weight: bold;
+            color: #b8860b;
+        }
+        
+        #final-reward-details {
+            font-size: 1.1em;
+            color: #333;
+            margin-top: 15px;
+            padding: 10px;
+            border: 1px dashed #ccc;
+            border-radius: 5px;
+            background: #f9f9f9;
+            display: none; /* Hide until spin is complete */
+        }
+        
+    </style>
+</head>
+<body>
+    <div id="game-area">
+        <div id="input-box-container">
+            <input type="text" id="commandInput" placeholder="Type M/U/D/L/R/B/S or Arrows" maxlength="1" autofocus>
+        </div>
+        
+        <div id="game-container">
+            <canvas id="gameCanvas" width="300" height="500"></canvas>
+            
+            <div id="sidebar">
+                <div id="score-panel">
+                    <div id="score-display">Score: 0</div>
+                    <div id="coin-bank">💰 0</div>
+                </div>
+
+                <button id="main-menu-button" class="game-button">Main Menu</button>
+                <button id="spin-wheel-button" class="game-button yellow-button">Spin Wheel (100 💰)</button>
+                <button id="size-button" class="game-button">Change Grid Size</button>
+                <button id="reset-button" class="game-button red-button">Reset Game</button>
+                
+                <div id="block-info-area">
+                    <div class="block-display" style="margin-top: 20px;">Current Block:</div>
+                    <div id="current-block-display" class="block-value">4</div>
+                    <div class="block-display" style="margin-top: 10px;">Status:</div>
+                    <div id="game-status" class="block-value" style="font-size: 1.2em; color: #0275d8;">Ready</div>
+                </div>
+                
+                <div id="instructions">
+                    <p style="font-size: 0.8em; margin-top: 20px; color: #666;">**L**/◀️ or **R**/▶️ to Move.</p>
+                    <p style="font-size: 0.8em; color: #666;">**M/U/D**/⬆️/⬇️/Space/Click to Drop.</p>
+                    <p style="font-size: 0.8em; color: #666;">**B** and **S** drop BOMB and SWAP.</p>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div id="main-menu">
+        <h1>Drop Merge Deluxe</h1>
+        <div id="main-menu-buttons">
+            <button id="start-game-button" class="game-button green-button">Start Game</button>
+            <button id="menu-how-to-play-button" class="game-button">How To Play</button>
+            <button id="menu-size-button" class="game-button">Change Grid Size</button>
+        </div>
+    </div>
+
+    <div id="how-to-play" style="display: none;">
+        <h1>How To Play</h1>
+        <p>1. **Drop & Merge:** Use the input box (or click/tap) to drop the **Current Block** into the column you desire. Merge two blocks of the same number (2+2=4, 4+4=8, etc.) to score points.</p>
+        <p>2. **Power-ups:** Use **SWAP**, **HAMMER**, **BOMB**, and **WILD** blocks strategically to clear the board and create high-value merges. Click tiles to target the effects.</p>
+        <p>3. **Revive:** If you get a Game Over, you can use the **BOMB** block in your queue to clear the board and continue!</p>
+        <p>4. **Coins:** Earn coins to spin the **Spin Wheel** for more rewards!</p>
+        <button id="back-to-menu-button" class="game-button">Back to Menu</button>
+    </div>
+
+    <div id="spin-wheel-container" style="display: none;">
+        <h1>Spin Wheel!</h1>
+        <div style="position: relative; width: 300px; height: 300px; margin: 20px auto;">
+             <div id="wheel-pointer"></div>
+            <canvas id="wheel-canvas" width="300" height="300"></canvas>
+        </div>
+        <button id="spin-button" class="game-button green-button">Spin (100 💰)</button>
+        <div id="wheel-message"></div>
+        <button id="wheel-back-button" class="game-button">Back to Game</button>
+    </div>
+    
+    <div id="rewardModal" class="modal">
+        <div class="modal-content">
+            <div id="reward-screen" style="padding: 20px; background: #fff; border-radius: 10px;">
+                <h2 id="reward-title">Awesome!</h2>
+                <p id="reward-details">You made a **Big Number**! Base Reward: 100 💰</p>
+                
+                <div id="multiplier-spin-area">
+                    <div id="multiplier-pointer"></div>
+                    <canvas id="multiplier-canvas" width="250" height="250"></canvas>
+                </div>
+                
+                <p id="multiplier-info">Spin to multiply your reward!</p>
+                <button id="multiplier-spin-button" class="game-button green-button">Spin Multiplier!</button>
+                <div id="multiplier-result"></div>
+                
+                <p id="final-reward-details" style="display: none;"></p>
+                
+                <button id="collect-reward-button" class="game-button" style="margin-top: 15px; display: none;">Collect Reward</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="warningModal" class="modal">
+        <div class="modal-content">
+            <span class="close-button">&times;</span>
+            <h2 style="color: #dc3545;">⚠️ WARNING: Reset Game ⚠️</h2>
+            <p>Are you sure you want to **reset the game**? This will clear your score, coins, and the board.</p>
+            <button id="confirm-reset-button" class="game-button red-button" style="margin-top: 15px;">Yes, Reset Everything</button>
+            <button id="cancel-reset-button" class="game-button" style="margin-top: 10px;">No, Keep Playing</button>
+        </div>
+    </div>
+
+    <div id="sizeModal" class="modal">
+        <div class="modal-content">
+            <span class="close-button">&times;</span>
+            <h2>Change Grid Size</h2>
+            <p>Select a new column size (requires game reset):</p>
+            <div id="size-buttons">
+                <button class="game-button size-option" data-cols="6">6 Columns (Standard)</button>
+                <button class="game-button size-option" data-cols="8">8 Columns (Harder)</button>
+                <button class="game-button size-option" data-cols="10">10 Columns (Expert)</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="instructionModal" class="modal">
+        <div class="modal-content">
+            <span class="close-button">&times;</span>
+            <h2 id="modal-title"></h2>
+            <p id="modal-text"></p>
+            <button id="revive-button" style="display:none;">Use BOMB to Revive!</button>
+            <p id="modal-subtext" style="font-size: 0.9em; color: #888; margin-top: 10px;">Click 'X' or press ESC to continue.</p>
+        </div>
+    </div>
+
+
+    <script>
+        // --- DOM Elements ---
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreDisplay = document.getElementById('score-display');
+        const coinBankDisplay = document.getElementById('coin-bank');
+        const currentBlockDisplay = document.getElementById('current-block-display');
+        const gameStatusDisplay = document.getElementById('game-status');
+        const commandInput = document.getElementById('commandInput'); 
+
+        
+        // Modals & Buttons
+        const warningModal = document.getElementById('warningModal');
+        const sizeModal = document.getElementById('sizeModal');
+        const instructionModal = document.getElementById('instructionModal');
+        const modalTitle = document.getElementById('modal-title');
+        const modalText = document.getElementById('modal-text');
+        const modalSubtext = document.getElementById('modal-subtext');
+        const reviveButton = document.getElementById('revive-button');
+        const resetButton = document.getElementById('reset-button');
+        const sizeButton = document.getElementById('size-button');
+        const confirmResetButton = document.getElementById('confirm-reset-button');
+        const cancelResetButton = document.getElementById('cancel-reset-button');
+        
+        // Main Menu Elements
+        const mainMenuDiv = document.getElementById('main-menu');
+        const howToPlayDiv = document.getElementById('how-to-play');
+        const startGameButton = document.getElementById('start-game-button');
+        const menuHowToPlayButton = document.getElementById('menu-how-to-play-button');
+        const backToMenuButton = document.getElementById('back-to-menu-button');
+        const mainMenuButton = document.getElementById('main-menu-button');
+        const menuSizeButton = document.getElementById('menu-size-button');
+
+        // Spin Wheel Elements
+        const spinWheelContainer = document.getElementById('spin-wheel-container');
+        const wheelCanvas = document.getElementById('wheel-canvas');
+        const wheelCtx = wheelCanvas.getContext('2d');
+        const spinButton = document.getElementById('spin-button');
+        const wheelMessage = document.getElementById('wheel-message');
+        const spinWheelButton = document.getElementById('spin-wheel-button');
+        const wheelBackButton = document.getElementById('wheel-back-button');
+
+        // Reward Modal Elements (NEW)
+        const rewardModal = document.getElementById('rewardModal');
+        const multiplierCanvas = document.getElementById('multiplier-canvas');
+        const multiplierCtx = multiplierCanvas.getContext('2d');
+        const multiplierSpinButton = document.getElementById('multiplier-spin-button');
+        const multiplierResult = document.getElementById('multiplier-result');
+        const collectRewardButton = document.getElementById('collect-reward-button');
+        const finalRewardDetails = document.getElementById('final-reward-details'); // NEW DOM ELEMENT
+
+
+        // --- Game Constants & Initial State ---
+        const GAME_STATES = {
+            MAIN_MENU: 'MAIN_MENU',
+            PLAYING: 'PLAYING',
+            PAUSED: 'PAUSED',
+            SPIN_WHEEL: 'SPIN_WHEEL',
+            HOW_TO_PLAY: 'HOW_TO_PLAY',
+            MEGA_REWARD: 'MEGA_REWARD' 
+        };
+        let gameState = GAME_STATES.MAIN_MENU;
+        let COLS = 6;
+        const ROWS = 10;
+        let TILE_SIZE = canvas.width / COLS;
+        const MERGE_ANIMATION_DURATION = 150;
+        const REVIVE_POWERUP = 'BOMB';
+        const SPIN_COST = 100;
+        const SPIN_REWARDS = [20, 50, 100, 150, 200, 500]; // Coins
+        const BASE_MEGA_REWARD = 100; // Base coins for 512+ merge
+        const MULTIPLIER_REWARDS = [1, 2, 3, 4, 5]; // Multiplier values
+
+        // Tile colors and values 
+        const TILE_PROPERTIES = {
+            2: { color: '#eee4da', text: '#776e65' }, 4: { color: '#ede0c8', text: '#776e65' },
+            8: { color: '#f2b179', text: '#f9f6f2' }, 16: { color: '#f59563', text: '#f9f6f2' },
+            32: { color: '#f67c5f', text: '#f9f6f2' }, 64: { color: '#f65e3b', text: '#f9f6f2' },
+            128: { color: '#edcf72', text: '#f9f6f2' }, 256: { color: '#edcc61', text: '#f9f6f2' },
+            512: { color: '#edc850', text: '#f9f6f2' }, 1024: { color: '#edc53f', text: '#f9f6f2' },
+            2048: { color: '#edc22e', text: '#f9f6f2' },
+            4096: { color: '#fcc72e', text: '#f9f6f2' }, // 4K
+            8192: { color: '#f5b52c', text: '#f9f6f2' }, // 8K
+            16384: { color: '#f0a520', text: '#f9f6f2' }, // 16K
+            32768: { color: '#e89518', text: '#f9f6f2' }, // 32K
+            65536: { color: '#d97f00', text: '#f9f6f2' }, // 64K
+            
+            'SWAP': { color: '#5cb85c', text: '#fff' }, 
+            'HAMMER': { color: '#f0ad4e', text: '#fff' }, 
+            'BOMB': { color: '#d9534f', text: '#fff' }, 
+            'WILD': { color: '#0275d8', text: '#fff' }
+        };
+
+        // Base pool of blocks (numbers + powerups)
+        // Note: These values are used to check if a generated number is valid.
+        const ALL_POSSIBLE_VALUES = [
+            2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384, 32768, 65536
+        ];
+        const ALL_POWERUPS = ['SWAP', 'HAMMER', 'BOMB', 'WILD'];
+        
+        // Progression map { min_block_on_board: max_dropping_block }
+        // The highest block generated will be <= max_dropping_block.
+        const DROP_PROGRESSION = {
+            0: 4,      // Start with max 4 (so only 2 and 4 can drop)
+            512: 32,
+            1024: 64,
+            2048: 128,
+            4096: 256,
+            8192: 512,
+            16384: 1024,
+            32768: 2048,
+            65536: 4096
+        };
+        
+        // Game State Variables
+        let grid;
+        let score;
+        let nextTile;
+        let currentTile;
+        let currentX;
+        let isGameOver;
+        let mergeAnimations = [];
+        let activePowerup = null;
+        let powerupTargets = [];
+        let currentRewardBlock = 0; 
+        let winningMultiplier = 0; 
+
+        // Coin Bank Object
+        const CoinBank = {
+            balance: 500,
+            
+            deposit(amount) {
+                if (amount > 0) {
+                    this.balance += amount;
+                    updateDisplays();
+                    return true;
+                }
+                return false;
+            },
+            
+            withdraw(amount) {
+                if (amount > 0 && this.balance >= amount) {
+                    this.balance -= amount;
+                    updateDisplays();
+                    return true;
+                }
+                return false;
+            },
+
+            reset() {
+                this.balance = 0;
+                updateDisplays();
+            },
+
+            setInitialBalance(amount) {
+                this.balance = amount !== undefined ? amount : 500;
+                updateDisplays();
+            }
+        };
+
+        // --- Game Initialization & Reset ---
+
+        function initGame() {
+            grid = Array.from({ length: ROWS }, () => Array(COLS).fill(0));
+            score = 0;
+            CoinBank.setInitialBalance(CoinBank.balance);
+            nextTile = generateNewTile();
+            currentTile = generateNewTile();
+            currentX = Math.floor(COLS / 2);
+            isGameOver = false;
+            activePowerup = null;
+            powerupTargets = [];
+            TILE_SIZE = canvas.width / COLS;
+            updateDisplays();
+        }
+        
+        function hardResetGame() {
+            CoinBank.reset();
+            initGame();
+        }
+
+        // --- Utility Functions (Drawing, Tile Generation, Abbreviation) ---
+        
+        function formatTileValue(value) {
+            if (typeof value === 'string') return value;
+            if (value >= 1024) return (value / 1024).toFixed(0).replace(/\.0$/, '') + 'K';
+            return value.toString();
+        }
+
+        function getMaxBlockValue() {
+             let maxVal = 0;
+             for (let r = 0; r < ROWS; r++) {
+                 for (let c = 0; c < COLS; c++) {
+                     if (typeof grid[r][c] === 'number') {
+                         maxVal = Math.max(maxVal, grid[r][c]);
+                     }
+                 }
+             }
+             return maxVal;
+        }
+
+        function getDynamicStartingValues() {
+            const maxVal = getMaxBlockValue();
+            let maxDropValue = DROP_PROGRESSION[0];
+
+            // Find the correct maximum drop value based on the highest block on the board
+            const progressionKeys = Object.keys(DROP_PROGRESSION).map(Number).sort((a, b) => b - a);
+            for (const threshold of progressionKeys) {
+                if (maxVal >= threshold) {
+                    maxDropValue = DROP_PROGRESSION[threshold];
+                    break;
+                }
+            }
+            
+            // Filter the ALL_POSSIBLE_VALUES to include only those <= maxDropValue
+            const numbers = ALL_POSSIBLE_VALUES.filter(value => value <= maxDropValue);
+
+            return {
+                powerups: ALL_POWERUPS,
+                numbers: numbers,
+                maxDropValue: maxDropValue // Retain for debugging/display if needed
+            };
+        }
+
+        function generateNewTile() {
+            const dynamicValues = getDynamicStartingValues();
+            const numbers = dynamicValues.numbers;
+            const powerups = dynamicValues.powerups;
+
+            let value;
+            const rand = Math.random();
+            
+            // 80% chance for a number, 20% for a powerup
+            if (rand < 0.8 && numbers.length > 0) { 
+                 // Weighted probability towards lower number blocks
+                 let numberRand = Math.random();
+                 let index = 0;
+                 
+                 // If the max dropping block is large, the numbers array will be long
+                 if (numbers.length === 1) { // Only '2' is available
+                     index = 0;
+                 } else if (numbers.length === 2) { // Only '2' and '4' are available
+                     index = numberRand < 0.8 ? 0 : 1; // 80% chance for 2
+                 } else { 
+                     // More robust weighting for a larger pool (e.g., 2, 4, 8, 16...)
+                     if (numberRand < 0.5) { // 50% chance of the lowest value (2)
+                         index = 0;
+                     } else if (numberRand < 0.75) { // 25% chance of the second lowest value (4)
+                         index = 1;
+                     } else if (numberRand < 0.9) { // 15% chance of the third lowest value (8)
+                         index = 2;
+                     } else { // 10% chance of any higher value
+                         index = Math.floor(Math.random() * (numbers.length - 3)) + 3;
+                     }
+                     index = Math.min(index, numbers.length - 1); // Clamp index
+                 }
+
+                 value = numbers[index];
+
+            } else if (powerups.length > 0) { 
+                // Pick a random powerup
+                value = powerups[Math.floor(Math.random() * powerups.length)];
+            } else {
+                // Fallback
+                value = 2;
+            }
+            
+            return { value: value, color: TILE_PROPERTIES[value].color };
+        }
+        
+        function getTileProperties(value) {
+            return TILE_PROPERTIES[value] || { color: '#cdc1b4', text: '#776e65' };
+        }
+        
+        function updateScore(points) { score += points; updateDisplays(); }
+        function addCoins(amount) { CoinBank.deposit(amount); } 
+
+        function updateDisplays() {
+            scoreDisplay.textContent = `Score: ${score}`;
+            coinBankDisplay.textContent = `💰 ${CoinBank.balance}`;
+            if (currentTile) {
+                // Use formatTileValue for display, but keep the actual number for logic
+                currentBlockDisplay.textContent = formatTileValue(currentTile.value); 
+                currentBlockDisplay.className = 'block-value ' + (typeof currentTile.value === 'string' ? 'powerup-text' : '');
+            } else {
+                currentBlockDisplay.textContent = '-';
+            }
+            gameStatusDisplay.textContent = activePowerup ? activePowerup : (isGameOver ? 'GAMEOVER' : 'Ready');
+            gameStatusDisplay.style.color = activePowerup ? '#d9534f' : (isGameOver ? '#dc3545' : '#0275d8');
+            
+            spinButton.textContent = `Spin (${SPIN_COST} 💰)`;
+            spinWheelButton.disabled = CoinBank.balance < SPIN_COST;
+        }
+
+        function drawTile(c, r, value) {
+            const props = getTileProperties(value);
+            const x = c * TILE_SIZE; const y = r * TILE_SIZE; const padding = 5;
+            ctx.fillStyle = props.color;
+            ctx.fillRect(x + padding, y + padding, TILE_SIZE - padding * 2, TILE_SIZE - padding * 2);
+            
+            if (value > 0 || typeof value === 'string') {
+                const displayValue = formatTileValue(value); // Use formatted value for display
+                ctx.fillStyle = props.text;
+
+                // Adjust font size based on abbreviation or length
+                let fontSize = Math.min(TILE_SIZE / 3, 24);
+                if (displayValue.length > 3) {
+                    fontSize = Math.min(TILE_SIZE / 4, 18);
+                }
+
+                ctx.font = `${fontSize}px Arial Black`;
+                ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+                ctx.fillText(displayValue, x + TILE_SIZE / 2, y + TILE_SIZE / 2);
+            }
+        }
+
+        function drawGrid() {
+            // 1. Draw all the blocks
+            for (let r = 0; r < ROWS; r++) {
+                for (let c = 0; c < COLS; c++) {
+                    drawTile(c, r, grid[r][c]);
+                }
+            }
+            
+            // 2. Draw Grid Lines (Thick Black Lines)
+            ctx.strokeStyle = '#000000'; // Black lines
+            ctx.lineWidth = 2; // Thicker lines
+            
+            // Vertical lines
+            for (let c = 0; c <= COLS; c++) {
+                const x = c * TILE_SIZE;
+                ctx.beginPath();
+                ctx.moveTo(x, 0);
+                ctx.lineTo(x, canvas.height);
+                ctx.stroke();
+            }
+            
+            // Horizontal lines
+            for (let r = 0; r <= ROWS; r++) {
+                const y = r * TILE_SIZE;
+                ctx.beginPath();
+                ctx.moveTo(0, y);
+                ctx.lineTo(canvas.width, y);
+                ctx.stroke();
+            }
+        }
+
+        function drawCurrentTile(c) {
+            const value = currentTile.value;
+            const props = getTileProperties(value);
+            const x = c * TILE_SIZE; const y = 0; const padding = 5;
+            ctx.strokeStyle = '#333'; ctx.lineWidth = 3;
+            ctx.strokeRect(x + padding, y + padding, TILE_SIZE - padding * 2, TILE_SIZE - padding * 2);
+            ctx.fillStyle = props.color; ctx.globalAlpha = 0.8;
+            ctx.fillRect(x + padding, y + padding, TILE_SIZE - padding * 2, TILE_SIZE - padding * 2);
+            ctx.globalAlpha = 1.0; 
+
+            const displayValue = formatTileValue(value);
+            if (value > 0 || typeof value === 'string') {
+                ctx.fillStyle = props.text;
+                let fontSize = Math.min(TILE_SIZE / 3, 24);
+                if (displayValue.length > 3) {
+                    fontSize = Math.min(TILE_SIZE / 4, 18);
+                }
+                ctx.font = `${fontSize}px Arial Black`;
+                ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+                ctx.fillText(displayValue, x + TILE_SIZE / 2, y + TILE_SIZE / 2);
+            }
+        }
+        function drawMergeAnimations() {
+             const now = performance.now();
+            mergeAnimations = mergeAnimations.filter(anim => {
+                const elapsed = now - anim.startTime;
+                if (elapsed >= MERGE_ANIMATION_DURATION) return false;
+                const progress = elapsed / MERGE_ANIMATION_DURATION;
+                const scale = 1 + Math.sin(progress * Math.PI) * 0.5;
+                ctx.save();
+                const centerX = (anim.c + 0.5) * TILE_SIZE;
+                const centerY = (anim.r + 0.5) * TILE_SIZE;
+                ctx.translate(centerX, centerY);
+                ctx.scale(scale, scale);
+                ctx.translate(-centerX, -centerY);
+                drawTile(anim.c, anim.r, anim.value);
+                ctx.restore();
+                return true;
+            });
+        }
+        
+        // --- Game Logic (Drop, Merge, Gravity) ---
+        
+        function dropTile() {
+            if (isGameOver || activePowerup) return;
+
+            let dropRow = -1;
+            for (let r = ROWS - 1; r >= 0; r--) {
+                if (grid[r][currentX] === 0) {
+                    dropRow = r;
+                    break;
+                }
+            }
+
+            if (dropRow >= 0) {
+                let isPowerup = false;
+                if (typeof currentTile.value === 'string') {
+                    isPowerup = true;
+                    activePowerup = currentTile.value;
+                    showPowerupInstructions(activePowerup);
+                } else {
+                    grid[dropRow][currentX] = currentTile.value;
+                    processMerges(dropRow, currentX);
+                    addCoins(Math.floor(currentTile.value / 16)); 
+                }
+                
+                currentTile = nextTile; 
+                nextTile = generateNewTile();
+                currentX = Math.floor(COLS / 2);
+                
+                checkGameOver();
+            } else {
+                checkGameOver();
+            }
+        }
+        
+        function processMerges(r, c) {
+            let merged = true;
+            let currentR = r;
+            let currentC = c;
+            
+            while (merged) {
+                merged = false;
+                let currentValue = grid[currentR][currentC];
+                if (currentValue === 0) break;
+
+                // Check logic (Up, Down, Left, Right)
+                if (currentR > 0 && grid[currentR - 1][currentC] === currentValue) {
+                    merge(currentR, currentC, currentR - 1, currentC);
+                    currentR--; 
+                    merged = true;
+                } else if (currentR < ROWS - 1 && grid[currentR + 1][currentC] === currentValue) {
+                    merge(currentR, currentC, currentR + 1, currentC);
+                    currentR++; 
+                    merged = true;
+                } else if (currentC > 0 && grid[currentR][currentC - 1] === currentValue) {
+                    merge(currentR, currentC, currentR, currentC - 1);
+                    merged = true;
+                } else if (currentC < COLS - 1 && grid[currentR][currentC + 1] === currentValue) {
+                    merge(currentR, currentC, currentR, currentC + 1);
+                    merged = true;
+                }
+            }
+        }
+
+        function merge(r1, c1, r2, c2) {
+            const value = grid[r1][c1];
+            const newValue = value * 2;
+            
+            grid[r1][c1] = newValue;
+            grid[r2][c2] = 0; 
+            
+            updateScore(newValue);
+            addCoins(Math.floor(newValue / 32));
+            
+            mergeAnimations.push({r: r1, c: c1, value: newValue, startTime: performance.now()});
+            
+            // NEW: Check for Mega Merge Reward before applying gravity
+            checkMegaMerge(newValue);
+            
+            applyGravity(c2);
+        }
+        
+        function applyGravity(c) {
+            let nextEmptyRow = ROWS - 1;
+            for (let r = ROWS - 1; r >= 0; r--) {
+                if (grid[r][c] !== 0) {
+                    if (r !== nextEmptyRow) { grid[nextEmptyRow][c] = grid[r][c]; grid[r][c] = 0; }
+                    nextEmptyRow--;
+                }
+            }
+        }
+
+        // --- Revive & Game Over Logic ---
+
+        function reviveGame() {
+            isGameOver = false;
+            grid = Array.from({ length: ROWS }, () => Array(COLS).fill(0));
+            currentTile = generateNewTile();
+            if (typeof currentTile.value === 'string') { currentTile = generateNewTile(); }
+            closeModal(instructionModal);
+            gameState = GAME_STATES.PLAYING;
+            requestAnimationFrame(gameLoop);
+        }
+
+        function checkGameOver() {
+            let isBoardFull = false;
+             if (grid[0][Math.floor(COLS / 2)] !== 0) {
+                for(let c = 0; c < COLS; c++) {
+                    if (grid[0][c] !== 0) {
+                        isBoardFull = true;
+                        break;
+                    }
+                }
+            }
+             
+            if (isBoardFull) {
+                if (currentTile.value === REVIVE_POWERUP) {
+                    isGameOver = true;
+                    showModal(
+                        "GAME OVER! But Wait...",
+                        `The next block is a **${REVIVE_POWERUP}**! Use it to clear the board and continue your game.`,
+                        true
+                    );
+                } else {
+                    isGameOver = true;
+                    alert(`Game Over! Final Score: ${score}\nTotal Coins: ${CoinBank.balance}`);
+                    gameState = GAME_STATES.MAIN_MENU;
+                    renderGameState();
+                }
+            }
+        }
+
+        // --- Powerup Implementation (Modal, Targeting, Execution) ---
+        
+        function showPowerupInstructions(powerup) {
+             let title = `Power-up: ${powerup}`;
+             let text = "";
+             switch (powerup) {
+                 case 'SWAP':
+                     text = "SWAP: Click two tiles to swap their positions. This will trigger any resulting merges.";
+                     break;
+                 case 'HAMMER':
+                     text = "HAMMER: Click any single tile to destroy it and remove it from the board. Use carefully!";
+                     break;
+                 case 'BOMB':
+                     text = "BOMB: Click any tile in a column to clear ALL blocks in that column.";
+                     break;
+                 case 'WILD':
+                     text = "WILD: Click a block to merge it with itself (e.g., a 4 becomes an 8). Use it to create high-value blocks quickly!";
+                     break;
+             }
+             
+             showModal(title, text);
+        }
+
+
+        function showModal(title, text, showRevive = false) {
+            gameState = GAME_STATES.PAUSED;
+            modalTitle.textContent = title;
+            modalText.textContent = text;
+            reviveButton.style.display = showRevive ? 'block' : 'none';
+            modalSubtext.style.display = showRevive ? 'none' : 'block';
+            instructionModal.style.display = 'block';
+        }
+
+        function closeModal(modalElement) {
+            modalElement.style.display = 'none';
+            if (modalElement === instructionModal && !isGameOver) {
+                gameState = GAME_STATES.PLAYING;
+            }
+            if (modalElement === rewardModal) {
+                 gameState = GAME_STATES.PLAYING;
+            }
+        }
+        
+        function handleTileClick(event) {
+            if (isGameOver || gameState !== GAME_STATES.PLAYING) {
+                return; 
+            }
+            
+            if (!activePowerup) {
+                // Drop block if no powerup is active
+                dropTile();
+                return;
+            }
+            
+            // Powerup targeting logic...
+            const rect = canvas.getBoundingClientRect();
+            const x = event.clientX - rect.left;
+            const y = event.clientY - rect.top;
+            const c = Math.floor(x / TILE_SIZE);
+            const r = Math.floor(y / TILE_SIZE);
+
+            if (r < 0 || r >= ROWS || c < 0 || c >= COLS) return;
+
+            // Only add target if it's a valid, non-empty tile (except for BOMB which can target any column)
+            if (activePowerup === 'BOMB' || grid[r][c] > 0 || typeof grid[r][c] === 'string') {
+                 powerupTargets.push({r, c});
+            } else {
+                 // Ignore clicks on empty tiles if not BOMB
+                 return;
+            }
+
+            closeModal(instructionModal); 
+
+            if (activePowerup === 'HAMMER' || activePowerup === 'BOMB' || activePowerup === 'WILD') {
+                if (powerupTargets.length === 1) { executePowerup(); }
+            } else if (activePowerup === 'SWAP') {
+                // For SWAP, we need two clicks. Only execute after the second
+                if (powerupTargets.length === 2) { executePowerup(); }
+            }
+        }
+
+        function executePowerup() {
+            const P1 = powerupTargets[0];
+            
+            switch (activePowerup) {
+                case 'SWAP':
+                    const P2 = powerupTargets[1];
+                    
+                    // 1. Perform the swap
+                    const temp = grid[P1.r][P1.c];
+                    grid[P1.r][P1.c] = grid[P2.r][P2.c];
+                    grid[P2.r][P2.c] = temp;
+                    
+                    // 2. Clear targets and reset powerup BEFORE processing merges
+                    activePowerup = null;
+                    powerupTargets = [];
+
+                    // 3. Apply gravity and process merges for both columns 
+                    applyGravity(P1.c); 
+                    applyGravity(P2.c); 
+                    
+                    // 4. Check for merges at the new tile locations
+                    processMerges(P1.r, P1.c); 
+                    processMerges(P2.r, P2.c); 
+
+                    break;
+                case 'HAMMER':
+                    if (grid[P1.r][P1.c] !== 0) { grid[P1.r][P1.c] = 0; applyGravity(P1.c); }
+                    activePowerup = null;
+                    powerupTargets = [];
+                    break;
+                case 'BOMB':
+                    for (let r = 0; r < ROWS; r++) { grid[r][P1.c] = 0; }
+                    applyGravity(P1.c); // Gravity needed to pull blocks from other columns down
+                    activePowerup = null;
+                    powerupTargets = [];
+                    break;
+                case 'WILD':
+                    if (grid[P1.r][P1.c] > 0) {
+                        const newValue = grid[P1.r][P1.c] * 2;
+                        grid[P1.r][P1.c] = newValue;
+                        updateScore(newValue);
+                        processMerges(P1.r, P1.c); 
+                    } else {
+                        // If targeting an empty spot (though filtered by handleTileClick), treat as 2
+                        grid[P1.r][P1.c] = 2;
+                        processMerges(P1.r, P1.c);
+                    }
+                    activePowerup = null;
+                    powerupTargets = [];
+                    break;
+            }
+        }
+
+        // --- Grid Size Logic ---
+
+        document.querySelectorAll('.size-option').forEach(button => {
+            button.addEventListener('click', (e) => {
+                const newCols = parseInt(e.target.getAttribute('data-cols'));
+                COLS = newCols;
+                canvas.width = 300;
+                TILE_SIZE = canvas.width / COLS;
+                closeModal(sizeModal);
+                hardResetGame();
+                gameState = GAME_STATES.PLAYING;
+                renderGameState();
+            });
+        });
+
+        // --- Standard Spin Wheel Logic ---
+        const colors = ["#f8b195", "#f67280", "#c06c84", "#6c5b7b", "#355c7d", "#99b898"];
+        function drawWheel() {
+            const arc = Math.PI * 2 / SPIN_REWARDS.length; 
+            const radius = wheelCanvas.width / 2;
+            const centerX = radius;
+            const centerY = radius;
+
+            wheelCtx.clearRect(0, 0, wheelCanvas.width, wheelCanvas.height);
+            wheelCtx.strokeStyle = '#333';
+            wheelCtx.lineWidth = 2;
+            wheelCtx.font = 'bold 16px sans-serif';
+
+            SPIN_REWARDS.forEach((reward, i) => {
+                const angle = i * arc - Math.PI / 2;
+                
+                wheelCtx.fillStyle = colors[i % colors.length];
+
+                wheelCtx.beginPath();
+                wheelCtx.arc(centerX, centerY, radius, angle, angle + arc);
+                wheelCtx.lineTo(centerX, centerY);
+                wheelCtx.fill();
+                wheelCtx.stroke();
+                
+                wheelCtx.save();
+                wheelCtx.fillStyle = '#fff';
+                
+                wheelCtx.translate(centerX, centerY);
+                wheelCtx.rotate(angle + arc / 2);
+                wheelCtx.textAlign = 'right';
+                wheelCtx.fillText(`+${reward} 💰`, radius * 0.9, 0);
+                wheelCtx.restore();
+            });
+        }
+
+        spinButton.addEventListener('click', () => {
+            if (!CoinBank.withdraw(SPIN_COST)) {
+                wheelMessage.textContent = "Not enough coins!";
+                return;
+            }
+            
+            const numSegments = SPIN_REWARDS.length;
+            const segmentAngle = 360 / numSegments; 
+            
+            const winningIndex = Math.floor(Math.random() * numSegments);
+            const prize = SPIN_REWARDS[winningIndex];
+            
+            const targetRotation = 360 * 5 + (360 - (winningIndex * segmentAngle + segmentAngle / 2));
+            
+            spinButton.disabled = true;
+            wheelMessage.textContent = "Spinning...";
+
+            wheelCanvas.style.transition = 'transform 4s cubic-bezier(0.2, 0.8, 0.2, 1)';
+            wheelCanvas.style.transform = `rotate(${targetRotation}deg)`;
+
+            setTimeout(() => {
+                wheelCanvas.style.transition = 'none';
+                wheelCanvas.style.transform = `rotate(${targetRotation % 360}deg)`; 
+                
+                CoinBank.deposit(prize);
+                wheelMessage.textContent = `🎉 You won ${prize} coins!`;
+                spinButton.disabled = false;
+            }, 4000);
+        });
+        
+        // --- Mega Merge Reward Logic (UPDATED) ---
+        
+        function checkMegaMerge(newValue) {
+            if (newValue >= 512) {
+                currentRewardBlock = newValue;
+                gameState = GAME_STATES.MEGA_REWARD;
+                openRewardModal();
+            }
+        }
+        
+        function openRewardModal() {
+            document.getElementById('reward-details').textContent = `You made a **${formatTileValue(currentRewardBlock)}**! Base Reward: ${BASE_MEGA_REWARD} 💰`;
+            multiplierResult.textContent = "";
+            document.getElementById('multiplier-info').textContent = "Spin to multiply your reward!";
+            finalRewardDetails.style.display = 'none'; // Hide the result before the spin
+            multiplierSpinButton.style.display = 'block';
+            multiplierSpinButton.disabled = false;
+            collectRewardButton.style.display = 'none';
+            
+            drawMultiplierWheel();
+            rewardModal.style.display = 'block';
+        }
+        
+        const multiplierColors = ["#8BC34A", "#4CAF50", "#FFC107", "#FF9800", "#F44336"];
+        function drawMultiplierWheel() {
+            const arc = Math.PI * 2 / MULTIPLIER_REWARDS.length; 
+            const radius = multiplierCanvas.width / 2;
+            const centerX = radius;
+            const centerY = radius;
+
+            multiplierCtx.clearRect(0, 0, multiplierCanvas.width, multiplierCanvas.height);
+            multiplierCtx.strokeStyle = '#333';
+            multiplierCtx.lineWidth = 2;
+            multiplierCtx.font = 'bold 20px sans-serif';
+
+            MULTIPLIER_REWARDS.forEach((multiplier, i) => {
+                const angle = i * arc - Math.PI / 2;
+                
+                multiplierCtx.fillStyle = multiplierColors[i % multiplierColors.length];
+
+                multiplierCtx.beginPath();
+                multiplierCtx.arc(centerX, centerY, radius, angle, angle + arc);
+                multiplierCtx.lineTo(centerX, centerY);
+                multiplierCtx.fill();
+                multiplierCtx.stroke();
+                
+                multiplierCtx.save();
+                multiplierCtx.fillStyle = '#333';
+                
+                multiplierCtx.translate(centerX, centerY);
+                multiplierCtx.rotate(angle + arc / 2);
+                multiplierCtx.textAlign = 'right';
+                multiplierCtx.fillText(`x${multiplier}`, radius * 0.8, 0);
+                multiplierCtx.restore();
+            });
+        }
+        
+        multiplierSpinButton.addEventListener('click', () => {
+            const numSegments = MULTIPLIER_REWARDS.length;
+            const segmentAngle = 360 / numSegments; 
+            
+            const winningIndex = Math.floor(Math.random() * numSegments);
+            winningMultiplier = MULTIPLIER_REWARDS[winningIndex]; // Store the winning multiplier
+            
+            const totalReward = BASE_MEGA_REWARD * winningMultiplier;
+            
+            const targetRotation = 360 * 4 + (360 - (winningIndex * segmentAngle + segmentAngle / 2));
+            
+            multiplierSpinButton.disabled = true;
+            document.getElementById('multiplier-info').textContent = "Spinning for multiplier...";
+
+            multiplierCanvas.style.transition = 'transform 3s cubic-bezier(0.2, 0.8, 0.2, 1)';
+            multiplierCanvas.style.transform = `rotate(${targetRotation}deg)`;
+
+            setTimeout(() => {
+                multiplierCanvas.style.transition = 'none';
+                multiplierCanvas.style.transform = `rotate(${targetRotation % 360}deg)`; 
+                
+                addCoins(totalReward);
+                multiplierResult.textContent = `Multiplier: x${winningMultiplier}!`; 
+                document.getElementById('multiplier-info').textContent = "Reward collected!";
+                
+                // UPDATE: Display the exact breakdown
+                finalRewardDetails.innerHTML = `**Base Reward:** ${BASE_MEGA_REWARD} 💰<br>**Multiplier:** x${winningMultiplier}<br>**Total Coins Earned:** ${totalReward} 💰`;
+                finalRewardDetails.style.display = 'block';
+
+                multiplierSpinButton.style.display = 'none';
+                collectRewardButton.style.display = 'block';
+            }, 3000);
+        });
+        
+        collectRewardButton.addEventListener('click', () => {
+            closeModal(rewardModal);
+            commandInput.focus();
+        });
+
+
+        // --- State Management ---
+        
+        function renderGameState() {
+            const isPlaying = gameState === GAME_STATES.PLAYING || gameState === GAME_STATES.PAUSED;
+            const isMenu = gameState === GAME_STATES.MAIN_MENU;
+            const isWheel = gameState === GAME_STATES.SPIN_WHEEL;
+            const isHowToPlay = gameState === GAME_STATES.HOW_TO_PLAY;
+            const isReward = gameState === GAME_STATES.MEGA_REWARD;
+
+            // Visibility
+            mainMenuDiv.style.display = isMenu ? 'block' : 'none';
+            spinWheelContainer.style.display = isWheel ? 'block' : 'none';
+            howToPlayDiv.style.display = isHowToPlay ? 'block' : 'none';
+            document.getElementById('game-area').style.display = isPlaying || isReward ? 'flex' : 'none';
+            
+            // Note: rewardModal visibility is handled by openRewardModal/closeModal
+            
+            // Update sidebar buttons
+            mainMenuButton.style.display = isPlaying || isReward ? 'block' : 'none';
+            
+            if (isWheel) {
+                drawWheel();
+            }
+
+            if (isPlaying) {
+                // Only focus on the input box if the game is actively running (not menu/modal)
+                if (gameState === GAME_STATES.PLAYING) {
+                     commandInput.focus();
+                }
+                requestAnimationFrame(gameLoop);
+            }
+        }
+
+        // --- Event Listeners ---
+        startGameButton.addEventListener('click', () => { 
+            gameState = GAME_STATES.PLAYING; 
+            initGame();
+            renderGameState(); 
+        });
+        
+        // Reset/Warning buttons
+        resetButton.addEventListener('click', () => { 
+            if (gameState === GAME_STATES.PLAYING) {
+                warningModal.style.display = 'block'; 
+                gameState = GAME_STATES.PAUSED;
+            }
+        });
+        confirmResetButton.addEventListener('click', () => { 
+            hardResetGame();
+            closeModal(warningModal);
+            gameState = GAME_STATES.MAIN_MENU;
+            renderGameState();
+        });
+        cancelResetButton.addEventListener('click', () => { 
+            closeModal(warningModal); 
+            gameState = GAME_STATES.PLAYING;
+            commandInput.focus();
+        });
+
+        // Grid Size buttons
+        [sizeButton, menuSizeButton].forEach(btn => btn.addEventListener('click', () => { 
+            sizeModal.style.display = 'block'; 
+            gameState = GAME_STATES.PAUSED;
+        }));
+
+        // Menu buttons
+        mainMenuButton.addEventListener('click', () => {
+            gameState = GAME_STATES.MAIN_MENU;
+            renderGameState();
+        });
+        menuHowToPlayButton.addEventListener('click', () => {
+            gameState = GAME_STATES.HOW_TO_PLAY;
+            renderGameState();
+        });
+        backToMenuButton.addEventListener('click', () => {
+            gameState = GAME_STATES.MAIN_MENU;
+            renderGameState();
+        });
+        
+        // Spin Wheel navigation
+        spinWheelButton.addEventListener('click', () => {
+            if (CoinBank.balance >= SPIN_COST && gameState === GAME_STATES.PLAYING) {
+                gameState = GAME_STATES.SPIN_WHEEL;
+                wheelMessage.textContent = "Click 'Spin' to try your luck!";
+                renderGameState();
+            }
+        });
+        wheelBackButton.addEventListener('click', () => {
+            gameState = GAME_STATES.PLAYING;
+            renderGameState();
+        });
+        
+        // Modal close buttons
+        document.querySelectorAll('.close-button').forEach(btn => {
+            btn.onclick = (e) => closeModal(e.target.closest('.modal'));
+        });
+        reviveButton.onclick = reviveGame;
+        window.onclick = function(event) {
+            if (event.target == warningModal) { closeModal(warningModal); gameState = GAME_STATES.PLAYING; commandInput.focus(); }
+            if (event.target == sizeModal) { closeModal(sizeModal); gameState = GAME_STATES.PLAYING; commandInput.focus(); }
+            if (event.target == instructionModal) { closeModal(instructionModal); commandInput.focus(); }
+            // NEW: Added handling for rewardModal (clicking outside will close it if collecting is complete)
+            if (event.target == rewardModal && collectRewardButton.style.display === 'block') { closeModal(rewardModal); commandInput.focus(); }
+        }
+
+        // --- Input Handlers (Focusing on Command Input) ---
+
+        // Handles the logic from the Command Input box
+        function handleCommand(key) {
+             if (gameState !== GAME_STATES.PLAYING) return;
+            
+            // Movement Keys (L, R, Left/Right Arrows)
+            if (key === 'ArrowLeft' || key === 'L') { 
+                currentX = Math.max(0, currentX - 1); 
+            } 
+            else if (key === 'ArrowRight' || key === 'R') { 
+                currentX = Math.min(COLS - 1, currentX + 1); 
+            } 
+            // Drop Keys (M, U, D, ArrowDown, ArrowUp, Space)
+            else if (key === 'ArrowDown' || key === 'ArrowUp' || key === ' ' || key === 'M' || key === 'U' || key === 'D') {
+                dropTile(); 
+            }
+            // Power-up Specific Drop Keys (B, S)
+            else if (key === 'B' || key === 'S') {
+                if (key === 'B' && currentTile.value === 'BOMB') {
+                    dropTile();
+                } else if (key === 'S' && currentTile.value === 'SWAP') {
+                    dropTile();
+                }
+            }
+        }
+        
+        // Event listener for the input box
+        commandInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                // Allows Escape to close modals
+                document.querySelectorAll('.modal').forEach(m => {
+                    if (m.style.display === 'block') closeModal(m);
+                });
+                return;
+            }
+            
+            // Prevent default behavior (like space scrolling) and handle command
+            e.preventDefault(); 
+            const key = e.key.toUpperCase();
+            
+            // Clear the input box after command is processed or attempted
+            commandInput.value = '';
+            
+            handleCommand(key);
+        });
+
+        // Ensure input stays focused (especially after modals close)
+        window.addEventListener('blur', () => {
+            // Re-focus the input if the game is playing
+            if (gameState === GAME_STATES.PLAYING) {
+                setTimeout(() => commandInput.focus(), 10);
+            }
+        });
+
+
+        canvas.addEventListener('click', handleTileClick);
+        canvas.addEventListener('mousemove', (e) => {
+            if (gameState !== GAME_STATES.PLAYING || activePowerup) return;
+            const rect = canvas.getBoundingClientRect();
+            const x = e.clientX - rect.left;
+            const newX = Math.floor(x / TILE_SIZE);
+            if (newX >= 0 && newX < COLS) { currentX = newX; }
+        });
+        canvas.addEventListener('touchmove', (e) => {
+            if (gameState !== GAME_STATES.PLAYING || activePowerup || !e.touches[0]) return;
+            e.preventDefault(); 
+            const rect = canvas.getBoundingClientRect();
+            const x = e.touches[0].clientX - rect.left;
+            const newX = Math.floor(x / TILE_SIZE);
+            if (newX >= 0 && newX < COLS) { currentX = newX; }
+        });
+
+
+        // --- Game Loop ---
+        function gameLoop(timestamp) {
+            if (gameState !== GAME_STATES.PLAYING && gameState !== GAME_STATES.PAUSED && gameState !== GAME_STATES.MEGA_REWARD) return;
+
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            drawGrid();
+            if (!activePowerup && !isGameOver) { drawCurrentTile(currentX); }
+            drawMergeAnimations();
+            
+            updateDisplays(); 
+
+            if (gameState === GAME_STATES.PLAYING || gameState === GAME_STATES.PAUSED || gameState === GAME_STATES.MEGA_REWARD) {
+                requestAnimationFrame(gameLoop);
+            }
+        }
+
+        // Start the game in the Main Menu
+        CoinBank.setInitialBalance(500);
+        initGame();
+        renderGameState();
+    </script>
+</body>
+</html>
